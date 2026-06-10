@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>双人情绪共振空间 · 远程对话</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;700&family=Noto+Sans+SC:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: rgba(255,255,255,0.04);
+    --border: rgba(255,255,255,0.08);
+    --text: #e8e4dc;
+    --text-dim: rgba(232,228,220,0.45);
+    --accent: rgba(255,255,255,0.12);
+    --joy: #f7c873; --sad: #6aaef0; --anger: #f05a5a;
+    --calm: #82e0b4; --fear: #b47fe0; --love: #f07ab4;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans SC', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── 角色选择覆盖层 ── */
+  #roleScreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2rem;
+  }
+  #roleScreen.hidden { display: none; }
+  #roleScreen h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: clamp(1.3rem, 4vw, 1.8rem);
+    letter-spacing: .25em;
+    color: var(--text);
+    text-align: center;
+  }
+  #roleScreen .subtitle {
+    font-size: .7rem;
+    color: var(--text-dim);
+    letter-spacing: .15em;
+  }
+  .role-buttons {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .role-btn {
+    cursor: pointer;
+    width: 160px;
+    padding: 2rem 1rem;
+    border-radius: 1.2rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    text-align: center;
+    transition: all .25s;
+    color: var(--text);
+  }
+  .role-btn:hover {
+    background: rgba(255,255,255,.1);
+    border-color: rgba(255,255,255,.25);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+  }
+  .role-btn .icon { font-size: 2.5rem; margin-bottom: .5rem; }
+  .role-btn .name {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 1rem;
+    letter-spacing: .15em;
+  }
+  .role-btn .hint { font-size: .6rem; color: var(--text-dim); margin-top: .3rem; }
+  .role-status {
+    font-size: .65rem;
+    padding: .2rem .7rem;
+    border-radius: 2rem;
+  }
+  .role-status.taken { background: rgba(240,90,90,.15); color: #f05a5a; }
+  .role-status.free { background: rgba(130,224,180,.1); color: #82e0b4; }
+
+  /* ── 连接状态栏 ── */
+  #connBar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6rem;
+    padding: .4rem 1rem;
+    font-size: .65rem;
+    color: var(--text-dim);
+    letter-spacing: .1em;
+    background: rgba(255,255,255,.02);
+    border-bottom: 1px solid var(--border);
+  }
+  #connBar .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  #connBar .dot.online { background: #82e0b4; box-shadow: 0 0 6px rgba(130,224,180,.6); }
+  #connBar .dot.offline { background: #f05a5a; }
+
+  /* ── 主界面 ── */
+  #mainApp { display: none; }
+  #mainApp.active { display: block; }
+
+  header {
+    text-align: center;
+    padding: 1rem 1rem .5rem;
+    position: relative;
+    z-index: 10;
+  }
+  header h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: clamp(1.1rem, 3vw, 1.5rem);
+    letter-spacing: .2em;
+    color: var(--text);
+  }
+  header .subtitle {
+    font-size: .6rem;
+    color: var(--text-dim);
+    letter-spacing: .15em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+  }
+  .badge {
+    background: rgba(255,255,255,.08);
+    border: 1px solid var(--border);
+    border-radius: 2rem;
+    padding: .1rem .6rem;
+    font-size: .55rem;
+  }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 1rem 2rem;
+  }
+
+  /* 画布 */
+  #canvas-wrap {
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 16/7;
+    position: relative;
+    border-radius: 1.2rem;
+    overflow: hidden;
+    background: rgba(0,0,0,.35);
+    border: 1px solid var(--border);
+    box-shadow: 0 0 80px rgba(0,0,0,.7);
+  }
+  #canvas-wrap canvas { display: block; width: 100% !important; height: 100% !important; }
+  .divider-label {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(8,12,20,.7);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    padding: .3rem .9rem;
+    border-radius: 2rem;
+    font-size: .65rem;
+    letter-spacing: .2em;
+    color: var(--text-dim);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* 聊天区域 */
+  .chat-section {
+    width: 100%;
+    max-width: 900px;
+    margin-top: .8rem;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+  }
+  .chat-stream {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1rem;
+    height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+  }
+  .chat-stream::-webkit-scrollbar { width: 4px; }
+  .chat-stream::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 2px; }
+  .chat-empty {
+    text-align: center;
+    color: var(--text-dim);
+    font-size: .75rem;
+    margin: auto;
+  }
+
+  .msg-wrapper {
+    display: flex;
+    flex-direction: column;
+    max-width: 75%;
+    animation: msgIn .3s ease-out;
+  }
+  .msg-wrapper.local { align-self: flex-end; }
+  .msg-wrapper.remote { align-self: flex-start; }
+
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg-bubble {
+    padding: .5rem .75rem;
+    border-radius: .8rem;
+    font-size: .82rem;
+    line-height: 1.5;
+    word-break: break-word;
+  }
+  .local .msg-bubble {
+    background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.14);
+    border-bottom-right-radius: .2rem;
+    text-align: right;
+  }
+  .remote .msg-bubble {
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.08);
+    border-bottom-left-radius: .2rem;
+  }
+
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .2rem;
+    padding: 0 .3rem;
+  }
+  .local .msg-meta { justify-content: flex-end; }
+  .msg-sender { font-size: .58rem; color: var(--text-dim); }
+  .msg-time { font-size: .55rem; color: var(--text-dim); opacity: .5; }
+  .msg-emotion-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+    font-size: .58rem;
+    color: var(--text-dim);
+    background: rgba(255,255,255,.05);
+    border-radius: 2rem;
+    padding: .1rem .4rem;
+  }
+  .msg-emotion-tag .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+
+  /* 输入行 */
+  .chat-input-row {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+  }
+  .chat-input-row input {
+    flex: 1;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border);
+    border-radius: .6rem;
+    color: var(--text);
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: .8rem;
+    padding: .5rem .7rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .chat-input-row input:focus { border-color: rgba(255,255,255,.22); }
+  .chat-input-row input::placeholder { color: var(--text-dim); font-size: .7rem; }
+  .chat-input-row button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: .7rem;
+    letter-spacing: .05em;
+    padding: .5rem 1rem;
+    transition: all .18s;
+    background: var(--accent);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .chat-input-row button:hover { background: rgba(255,255,255,.16); }
+
+  #typingHint {
+    font-size: .58rem;
+    color: var(--text-dim);
+    font-style: italic;
+    min-height: 1rem;
+    padding: 0 .3rem;
+    opacity: .7;
+  }
+
+  /* 情绪控制面板 */
+  .emotion-row {
+    display: flex;
+    gap: .8rem;
+    width: 100%;
+    max-width: 900px;
+    margin-top: .4rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .emotion-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .8rem;
+    padding: .6rem .8rem;
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    flex: 1;
+    min-width: 200px;
+  }
+  .emotion-card .label {
+    font-size: .58rem;
+    letter-spacing: .15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .emotion-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    font-family: 'Noto Serif SC', serif;
+    font-size: .85rem;
+    font-weight: 300;
+  }
+  .emotion-dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .quick-pills { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .pill {
+    font-size: .62rem;
+    padding: .18rem .5rem;
+    border-radius: 2rem;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all .15s;
+    opacity: .7;
+  }
+  .pill:hover { opacity: 1; transform: scale(1.05); }
+  .pill.remote-pill { cursor: default; opacity: .4; }
+  .pill.remote-pill:hover { transform: none; }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .65rem;
+    color: var(--text-dim);
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255,255,255,.12);
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--text);
+    cursor: pointer;
+  }
+
+  /* 共振信息 */
+  .fusion-info {
+    text-align: center;
+    font-size: .7rem;
+    color: var(--text-dim);
+    max-width: 900px;
+    width: 100%;
+    margin-top: .4rem;
+    letter-spacing: .08em;
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+  }
+
+  @media (max-width: 600px) {
+    .chat-stream { height: 200px; }
+    .msg-wrapper { max-width: 88%; }
+    .emotion-row { flex-direction: column; }
+    .emotion-card { min-width: auto; width: 100%; }
+    .role-buttons { flex-direction: column; align-items: center; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 角色选择 -->
+<div id="roleScreen">
+  <div>
+    <h1>双人情绪共振空间</h1>
+    <p class="subtitle" style="text-align:center">远程对话模式 — 请选择你的身份</p>
+  </div>
+  <div class="role-buttons">
+    <div class="role-btn" onclick="join('a')">
+      <div class="icon">🧑</div>
+      <div class="name">用户 A</div>
+      <div class="hint" id="hintA">检测中…</div>
+    </div>
+    <div class="role-btn" onclick="join('b')">
+      <div class="icon">👩</div>
+      <div class="name">用户 B</div>
+      <div class="hint" id="hintB">检测中…</div>
+    </div>
+  </div>
+  <p style="font-size:.6rem;color:var(--text-dim);margin-top:-.5rem" id="connHint">正在连接服务器…</p>
+</div>
+
+<!-- 连接状态栏 -->
+<div id="connBar">
+  <div class="dot offline" id="peerDot"></div>
+  <span id="peerStatus">等待对方连接</span>
+</div>
+
+<!-- 主应用 -->
+<!-- 画布始终可见，避免 p5.js 初始化时尺寸为 0 -->
+<div class="stage">
+  <div id="canvas-wrap">
+    <div class="divider-label">共振场</div>
+  </div>
+</div>
+
+<div id="mainApp">
+  <header>
+    <h1>双人情绪共振空间</h1>
+    <div class="subtitle">
+      <span id="myRoleLabel">用户 —</span>
+      <span class="badge">远程模式</span>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="chat-section">
+      <div class="chat-stream" id="chatStream">
+        <div class="chat-empty">等待对话开始…</div>
+      </div>
+      <p id="typingHint"></p>
+      <div class="chat-input-row">
+        <input type="text" id="msgInput" placeholder="输入消息…" maxlength="500" disabled>
+        <button onclick="sendMsg()" id="btnSend" disabled>发送</button>
+      </div>
+    </div>
+
+    <div class="emotion-row">
+      <div class="emotion-card">
+        <div class="label">我的情绪 · 手动覆盖</div>
+        <div class="emotion-badge">
+          <div class="emotion-dot" id="dotMe"></div>
+          <span id="labelMe">待检测</span>
+        </div>
+        <div class="quick-pills" id="pillsMe"></div>
+        <div class="slider-row">
+          <span>强度</span>
+          <input type="range" id="intensityMe" min="0" max="100" value="60" oninput="updateMyIntensity(this.value)">
+          <span id="intensityValMe">60</span>
+        </div>
+      </div>
+      <div class="emotion-card">
+        <div class="label">对方的情绪</div>
+        <div class="emotion-badge">
+          <div class="emotion-dot" id="dotPeer"></div>
+          <span id="labelPeer">等待中…</span>
+        </div>
+        <div class="quick-pills" id="pillsPeer"></div>
+        <div class="slider-row">
+          <span>强度</span>
+          <span id="intensityPeer" style="font-size:.7rem;color:var(--text-dim)">--</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="fusion-info" id="fusionInfo"></div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════
+   数据定义
+══════════════════════════════════════════════ */
+const EMOTIONS = {
+  joy:   { zh:'喜悦', color:[247,200,115], keywords:['开心','快乐','高兴','幸福','哈哈','棒','爽','满足','兴奋','好玩','perfect','happy','joy','yay','太好了','nice','great','wonderful'] },
+  sad:   { zh:'悲伤', color:[106,174,240], keywords:['难过','伤心','哭','委屈','痛苦','失落','沮丧','心碎','眼泪','sad','cry','grief','down','郁闷','心累','好累','难受'] },
+  anger: { zh:'愤怒', color:[240, 90, 90], keywords:['生气','愤怒','烦','讨厌','气死','恨','暴躁','抓狂','炸了','怒','angry','rage','mad','furious','无语','恶心'] },
+  calm:  { zh:'平静', color:[130,224,180], keywords:['平静','放松','安宁','安心','淡定','宁静','舒适','自在','平和','calm','relax','peace','serene','还好','还行','没事','随便','fine'] },
+  fear:  { zh:'恐惧', color:[180,127,224], keywords:['害怕','恐惧','恐慌','担心','焦虑','紧张','不安','慌','怕','scared','fear','anxiety','worry','nervous','怎么办','可怕'] },
+  love:  { zh:'爱意', color:[240,122,180], keywords:['爱','喜欢','心动','想你','思念','温柔','甜','暖','珍惜','love','like','miss','dear','sweet','宝贝','亲','抱抱','mua','爱你'] },
+};
+
+const FUSION_MSG = {
+  'joy+joy':'两颗快乐的心在共鸣 — 欢笑在空气中弥漫',
+  'sad+sad':'悲伤在静默中相遇 — 你们不是一个人',
+  'anger+anger':'两道火焰相撞 — 能量汹涌，请深呼吸',
+  'calm+calm':'宁静如湖 — 共同沉浸在这片安详里',
+  'fear+fear':'恐惧在触碰中消散 — 彼此给予力量',
+  'love+love':'爱意如涟漪交汇 — 世界因此更温柔',
+  'joy+sad':'喜悦轻轻托起悲伤 — 雨后终有彩虹',
+  'joy+anger':'快乐试图融化愤怒 — 深呼吸，让阳光进来',
+  'joy+calm':'活力与宁静相得益彰 — 最美的平衡',
+  'joy+fear':'喜悦为恐惧点亮灯火 — 无所畏惧',
+  'joy+love':'爱与喜悦融合 — 这是最美的感受',
+  'sad+anger':'悲伤包裹着愤怒 — 情绪需要出口',
+  'sad+calm':'平静温柔地接住悲伤 — 慢慢来',
+  'sad+fear':'两颗脆弱的心在一起 — 脆弱也是勇气',
+  'sad+love':'爱意在悲伤中绽放 — 这份陪伴最珍贵',
+  'anger+calm':'平静化解愤怒 — 水能克火',
+  'anger+fear':'愤怒与恐惧交织 — 先停下来，呼吸',
+  'anger+love':'爱意软化愤怒 — 心逐渐敞开',
+  'calm+fear':'平静包容恐惧 — 安全地落地',
+  'calm+love':'宁静与爱 — 最温柔的共存',
+  'fear+love':'爱是恐惧最好的解药 — 放手去感受',
+};
+
+/* ══════════════════════════════════════════════
+   全局状态
+══════════════════════════════════════════════ */
+const WS_URL = `ws://${location.hostname}:${location.port || 8080}`;
+
+let ws = null;
+let myRole = null;       // 'a' | 'b'
+let peerOnline = false;
+
+const state = {
+  a: { emotion: null, intensity: 60 },
+  b: { emotion: null, intensity: 60 },
+};
+
+/* ══════════════════════════════════════════════
+   情绪识别（含否定词检测）
+══════════════════════════════════════════════ */
+function detectEmotion(text) {
+  const lower = text.toLowerCase();
+  const negationChars = '不没别无莫非未休甭勿否';
+  const negationWindow = 3;
+  let best = null, bestScore = 0;
+  for (const [key, em] of Object.entries(EMOTIONS)) {
+    let score = 0;
+    for (const kw of em.keywords) {
+      let searchFrom = 0, hasValid = false;
+      while (true) {
+        const idx = lower.indexOf(kw, searchFrom);
+        if (idx === -1) break;
+        const ctxStart = Math.max(0, idx - negationWindow);
+        const before = lower.substring(ctxStart, idx);
+        if (![...negationChars].some(nc => before.includes(nc))) {
+          hasValid = true; break;
+        }
+        searchFrom = idx + kw.length;
+      }
+      if (hasValid) score++;
+    }
+    if (score > bestScore) { bestScore = score; best = key; }
+  }
+  return best || 'calm';
+}
+
+/* ══════════════════════════════════════════════
+   WebSocket 连接
+══════════════════════════════════════════════ */
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    console.log('[WS] 已连接');
+    document.getElementById('connHint').textContent = '已连接到服务器 ✓';
+  };
+
+  ws.onmessage = (e) => {
+    let data;
+    try { data = JSON.parse(e.data); } catch { return; }
+    handleServerMsg(data);
+  };
+
+  ws.onclose = () => {
+    peerOnline = false;
+    updatePeerUI();
+    if (myRole) {
+      document.getElementById('connHint').textContent = '连接断开，正在重连…';
+    }
+    // 自动重连
+    setTimeout(() => { if (!ws || ws.readyState >= 2) connectWS(); }, 2000);
+  };
+
+  ws.onerror = () => {};
+}
+
+/* ══════════════════════════════════════════════
+   处理服务端消息
+══════════════════════════════════════════════ */
+function handleServerMsg(data) {
+  switch (data.type) {
+
+    case 'joined':
+      myRole = data.role;
+      document.getElementById('roleScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.add('active');
+      document.getElementById('myRoleLabel').textContent =
+        `用户 ${myRole.toUpperCase()} · ${myRole === 'a' ? '🧑' : '👩'}`;
+      document.getElementById('msgInput').disabled = false;
+      document.getElementById('btnSend').disabled = false;
+      document.getElementById('msgInput').focus();
+      buildPills('me', myRole, null);
+      buildPills('peer', myRole === 'a' ? 'b' : 'a', null);
+      break;
+
+    case 'peer_online':
+      peerOnline = true;
+      updatePeerUI();
+      break;
+
+    case 'peer_offline':
+      peerOnline = false;
+      updatePeerUI();
+      document.getElementById('labelPeer').textContent = '离线';
+      document.getElementById('dotPeer').style.background = 'transparent';
+      document.getElementById('dotPeer').style.boxShadow = 'none';
+      break;
+
+    case 'msg':
+      handleChatMsg(data);
+      break;
+
+    case 'peer_emotion':
+      // 对方手动切换了情绪
+      applyRemoteEmotion(data.user, data.emotion);
+      break;
+
+    case 'peer_intensity':
+      state[data.user].intensity = data.intensity || 60;
+      document.getElementById('intensityPeer').textContent = data.intensity;
+      updateFusion();
+      break;
+
+    case 'peer_typing':
+      document.getElementById('typingHint').textContent =
+        data.typing ? '对方正在输入…' : '';
+      break;
+
+    case 'kicked':
+      alert('该角色已在其他设备登录，页面将刷新。');
+      location.reload();
+      break;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   加入房间
+══════════════════════════════════════════════ */
+function join(role) {
+  if (!ws || ws.readyState !== 1) {
+    alert('尚未连接到服务器，请稍后重试');
+    return;
+  }
+  ws.send(JSON.stringify({ type: 'join', role }));
+}
+
+/* ══════════════════════════════════════════════
+   发送消息
+══════════════════════════════════════════════ */
+function sendMsg() {
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if (!text || !ws || ws.readyState !== 1) return;
+
+  const emotion = detectEmotion(text);
+  const intensity = state[myRole].intensity;
+
+  ws.send(JSON.stringify({
+    type: 'msg',
+    text,
+    emotion,
+    intensity,
+  }));
+
+  input.value = '';
+  input.focus();
+
+  // 停止"正在输入"状态
+  ws.send(JSON.stringify({ type: 'typing', typing: false }));
+}
+
+/* ══════════════════════════════════════════════
+   接收/渲染消息
+══════════════════════════════════════════════ */
+function handleChatMsg(data) {
+  const { user, text, emotion, intensity, time } = data;
+  const isLocal = user === myRole;
+
+  // 更新状态
+  state[user].emotion = emotion;
+  state[user].intensity = intensity || 60;
+
+  // 更新本地情绪显示
+  if (isLocal) {
+    updateMyEmotionUI(emotion);
+  } else {
+    updatePeerEmotionUI(emotion, intensity);
+  }
+
+  // 渲染消息气泡
+  renderBubble(user, text, emotion, time, isLocal);
+
+  // 发送方更新快选高亮
+  if (isLocal) buildPills('me', myRole, emotion);
+  else buildPills('peer', user, emotion);
+
+  updateFusion();
+}
+
+function renderBubble(user, text, emotion, time, isLocal) {
+  const stream = document.getElementById('chatStream');
+  const empty = stream.querySelector('.chat-empty');
+  if (empty) empty.remove();
+
+  const em = EMOTIONS[emotion] || EMOTIONS['calm'];
+  const [r, g, b] = em.color;
+  const senderLabel = user === 'a' ? '用户 A' : '用户 B';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = `msg-wrapper ${isLocal ? 'local' : 'remote'}`;
+  wrapper.innerHTML = `
+    <div class="msg-bubble">${escapeHtml(text)}</div>
+    <div class="msg-meta">
+      <span class="msg-sender">${senderLabel}</span>
+      <span class="msg-time">${time || ''}</span>
+      <span class="msg-emotion-tag">
+        <span class="dot" style="background:rgb(${r},${g},${b});box-shadow:0 0 4px rgba(${r},${g},${b},.6)"></span>
+        ${em.zh}
+      </span>
+    </div>
+  `;
+  stream.appendChild(wrapper);
+  stream.scrollTop = stream.scrollHeight;
+
+  // 限制消息数量
+  while (stream.children.length > 200) stream.firstChild.remove();
+}
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+/* ══════════════════════════════════════════════
+   情绪 UI 更新
+══════════════════════════════════════════════ */
+function updateMyEmotionUI(key) {
+  const em = EMOTIONS[key];
+  const [r, g, b] = em.color;
+  const dot = document.getElementById('dotMe');
+  dot.style.background = `rgb(${r},${g},${b})`;
+  dot.style.boxShadow = `0 0 8px rgba(${r},${g},${b},.8)`;
+  document.getElementById('labelMe').textContent = em.zh;
+}
+
+function updatePeerEmotionUI(key, intensity) {
+  const em = EMOTIONS[key];
+  const [r, g, b] = em.color;
+  const dot = document.getElementById('dotPeer');
+  dot.style.background = `rgb(${r},${g},${b})`;
+  dot.style.boxShadow = `0 0 8px rgba(${r},${g},${b},.6)`;
+  document.getElementById('labelPeer').textContent = em.zh;
+  document.getElementById('intensityPeer').textContent = intensity || state[key]?.intensity || '--';
+}
+
+function applyRemoteEmotion(remoteRole, key) {
+  state[remoteRole].emotion = key;
+  updatePeerEmotionUI(key, state[remoteRole].intensity);
+  buildPills('peer', remoteRole, key);
+  updateFusion();
+}
+
+/* ══════════════════════════════════════════════
+   手动情绪覆盖
+══════════════════════════════════════════════ */
+function applyMyEmotion(key) {
+  state[myRole].emotion = key;
+  updateMyEmotionUI(key);
+  buildPills('me', myRole, key);
+  updateFusion();
+  // 通知对方
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'emotion', emotion: key, intensity: state[myRole].intensity }));
+  }
+}
+
+function updateMyIntensity(val) {
+  state[myRole].intensity = +val;
+  document.getElementById('intensityValMe').textContent = val;
+  updateFusion();
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'intensity', intensity: +val }));
+  }
+}
+
+/* ══════════════════════════════════════════════
+   快选胶囊
+══════════════════════════════════════════════ */
+function buildPills(which, role, active) {
+  const container = document.getElementById(which === 'me' ? 'pillsMe' : 'pillsPeer');
+  container.innerHTML = '';
+  const isMine = which === 'me';
+  for (const [key, em] of Object.entries(EMOTIONS)) {
+    const pill = document.createElement('div');
+    pill.className = 'pill' + (isMine ? '' : ' remote-pill');
+    pill.textContent = em.zh;
+    const [r, g, b] = em.color;
+    pill.style.background = `rgba(${r},${g},${b},.15)`;
+    pill.style.borderColor = key === active ? `rgba(${r},${g},${b},.6)` : 'transparent';
+    pill.style.opacity = key === active ? '1' : '.5';
+    if (isMine) pill.onclick = () => applyMyEmotion(key);
+    container.appendChild(pill);
+  }
+}
+
+/* ══════════════════════════════════════════════
+   连接状态 UI
+══════════════════════════════════════════════ */
+function updatePeerUI() {
+  const dot = document.getElementById('peerDot');
+  const status = document.getElementById('peerStatus');
+  if (peerOnline) {
+    dot.className = 'dot online';
+    status.textContent = '对方已连接 ✓';
+  } else {
+    dot.className = 'dot offline';
+    status.textContent = myRole ? '等待对方连接…' : '请选择身份';
+  }
+}
+
+/* ══════════════════════════════════════════════
+   融合计算
+══════════════════════════════════════════════ */
+function resonanceScore(ea, eb) {
+  if (!ea || !eb) return 0;
+  if (ea === eb) return 100;
+  const pairs = {
+    'joy+calm':75,'joy+love':85,'calm+love':80,'calm+fear':70,
+    'joy+sad':45,'love+fear':65,'joy+fear':55,'sad+fear':60,'anger+calm':50
+  };
+  return pairs[[ea,eb].sort().join('+')] || 35;
+}
+
+function updateFusion() {
+  const { a, b } = state;
+  const score = resonanceScore(a.emotion, b.emotion);
+  const sorted = [a.emotion, b.emotion].filter(Boolean).sort().join('+');
+  const msg = FUSION_MSG[sorted] || (a.emotion || b.emotion ? '等待对方表达情绪…' : '');
+  document.getElementById('fusionInfo').textContent = msg;
+}
+
+/* ══════════════════════════════════════════════
+   键盘 & 输入事件
+══════════════════════════════════════════════ */
+document.getElementById('msgInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+});
+
+let typingTimer = null;
+document.getElementById('msgInput').addEventListener('input', () => {
+  if (!ws || ws.readyState !== 1) return;
+  // 发送"正在输入"状态（节流）
+  if (!typingTimer) {
+    ws.send(JSON.stringify({ type: 'typing', typing: true }));
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    ws.send(JSON.stringify({ type: 'typing', typing: false }));
+    typingTimer = null;
+  }, 1500);
+});
+
+/* ══════════════════════════════════════════════
+   p5.js 可视化（保留核心逻辑）
+══════════════════════════════════════════════ */
+new p5(function(p) {
+  const PARTS = 160;
+  let parts = [];
+
+  class Particle {
+    constructor(side) {
+      this.side = side;
+      this.reset();
+    }
+    reset() {
+      const hw = p.width / 2;
+      const xBase = this.side === 'b' ? hw : 0;
+      this.x = xBase + p.random(hw);
+      this.y = p.random(p.height);
+      this.size = p.random(3, 10);
+      this.vx = p.random(-0.4, 0.4);
+      this.vy = p.random(-0.4, 0.4);
+      this.life = p.random(100, 300);
+      this.maxLife = this.life;
+      this.angle = p.random(p.TWO_PI);
+      this.orbit = p.random(20, 90);
+      this.cx = this.x; this.cy = this.y;
+    }
+    update(em, intensity, mx, my, mouseDown) {
+      const speed = (intensity / 100) * 1.5 + 0.3;
+
+      // —— 鼠标交互：距光标 120px 内粒子被推开并加速 ——
+      const INTERACT_R = 120;
+      const dxMouse = this.x - mx;
+      const dyMouse = this.y - my;
+      const distMouse = Math.sqrt(dxMouse * dxMouse + dyMouse * dyMouse);
+      this.nearMouse = distMouse < INTERACT_R;
+
+      if (this.nearMouse && mx > 0 && my > 0) {
+        const force = (1 - distMouse / INTERACT_R);
+        const boost = mouseDown ? 2.5 : 1.0;
+        const angle = Math.atan2(dyMouse, dxMouse);
+        const push = force * 1.8 * boost;
+        this.vx += Math.cos(angle) * push;
+        this.vy += Math.sin(angle) * push;
+        this.life = Math.min(this.maxLife, this.life + 0.3);
+      }
+
+      if (em === 'anger') {
+        this.vx += p.random(-0.12, 0.12) * speed;
+        this.vy += p.random(-0.12, 0.12) * speed;
+      } else if (em === 'joy') {
+        this.angle += 0.03 * speed;
+        this.vx += (this.cx + Math.cos(this.angle)*this.orbit - this.x) * 0.05;
+        this.vy += (this.cy + Math.sin(this.angle)*this.orbit*0.5 - this.y) * 0.05;
+      } else if (em === 'calm') {
+        this.angle += 0.008 * speed;
+        this.vx += (this.cx + Math.cos(this.angle)*this.orbit*0.4 - this.x) * 0.02;
+        this.vy += (this.cy + Math.sin(this.angle)*this.orbit*0.2 - this.y) * 0.02;
+      } else if (em === 'sad') {
+        this.vy += 0.04 * speed;
+        this.vx *= 0.97;
+      } else if (em === 'fear') {
+        this.vx += Math.sin(p.frameCount*0.3) * 0.1 * speed;
+        this.vy += Math.cos(p.frameCount*0.2) * 0.08 * speed;
+      } else if (em === 'love') {
+        const tx = this.side === 'a' ? p.width*0.25 : p.width*0.75;
+        this.vx += (tx - this.x) * 0.008;
+        this.vy += (p.height/2 - this.y) * 0.008;
+      } else {
+        this.vx += p.random(-0.06, 0.06);
+        this.vy += p.random(-0.06, 0.06);
+      }
+      const maxV = 2.5 * speed * (this.nearMouse ? 1.6 : 1);
+      this.vx = p.constrain(this.vx, -maxV, maxV);
+      this.vy = p.constrain(this.vy, -maxV, maxV);
+      this.vx *= 0.96; this.vy *= 0.96;
+      this.x += this.vx; this.y += this.vy;
+      this.life--;
+      const xMin = this.side === 'b' ? p.width/2 : 0;
+      const xMax = this.side === 'b' ? p.width : p.width/2;
+      if (this.x < xMin) { this.x = xMin; this.vx *= -0.5; }
+      if (this.x > xMax) { this.x = xMax; this.vx *= -0.5; }
+      if (this.y < 0 || this.y > p.height) this.reset();
+      if (this.life <= 0) this.reset();
+    }
+    draw(em, intensity) {
+      const alpha = this.life / this.maxLife;
+      const col = (EMOTIONS[em] || EMOTIONS['calm']).color;
+      const nearBoost = this.nearMouse ? 1.5 : 1;
+      const a = Math.floor(alpha * 200 * nearBoost);
+      const sz = this.size * (0.4 + 0.6 * (intensity/100)) * nearBoost;
+      p.noStroke();
+      p.fill(col[0], col[1], col[2], a * 0.4);
+      p.ellipse(this.x, this.y, sz*2.4, sz*2.4);
+      p.fill(col[0], col[1], col[2], a);
+      p.ellipse(this.x, this.y, sz, sz);
+    }
+  }
+
+  function drawWave(em, side, yOff, alpha) {
+    const col = (EMOTIONS[em] || EMOTIONS['calm']).color;
+    p.noFill();
+    p.stroke(col[0], col[1], col[2], alpha*80);
+    p.strokeWeight(1);
+    p.beginShape();
+    const sx = side === 'b' ? p.width/2 : 0;
+    const ex = side === 'b' ? p.width : p.width/2;
+    for (let x = sx; x <= ex; x += 3) {
+      const speed = em === 'anger' ? 4 : em === 'calm' ? 0.5 : em === 'joy' ? 2 : 1;
+      const amp = em === 'anger' ? 18 : em === 'calm' ? 6 : em === 'sad' ? 4 : 12;
+      const t = p.frameCount*0.018*speed + x*0.015;
+      p.vertex(x, p.height/2 + yOff + Math.sin(t)*amp + Math.sin(t*1.7)*amp*0.4);
+    }
+    p.endShape();
+  }
+
+  function drawBlob(em, cx, cy, radius, intensity) {
+    const col = (EMOTIONS[em] || EMOTIONS['calm']).color;
+    for (let r = radius; r > 0; r -= 5) {
+      // intensity 已是 0-100，alpha 控制在 0~10 范围，作微妙背景光晕
+      p.noStroke();
+      p.fill(col[0], col[1], col[2], (1 - r/radius) * (intensity/100) * 10);
+      p.ellipse(cx, cy, r*2, r*2);
+    }
+  }
+
+  function drawFusion(eA, eB, score) {
+    if (!eA || !eB) return;
+    const cA = EMOTIONS[eA].color, cB = EMOTIONS[eB].color;
+    const mix = [cA[0]+(cB[0]-cA[0])*0.5, cA[1]+(cB[1]-cA[1])*0.5, cA[2]+(cB[2]-cA[2])*0.5];
+    const hw = p.width/2, cy = p.height/2;
+    const maxR = (score/100)*p.height*0.3;
+    for (let r = maxR; r > 0; r -= 6) {
+      p.noStroke();
+      p.fill(mix[0], mix[1], mix[2], (1-r/maxR)*(score/100)*15);
+      p.ellipse(hw, cy, r*1.2, r*2);
+    }
+    p.stroke(mix[0], mix[1], mix[2], (score/100)*120);
+    p.strokeWeight(1);
+    p.line(hw, 0, hw, p.height);
+  }
+
+  p.setup = function() {
+    const wrap = document.getElementById('canvas-wrap');
+    const c = p.createCanvas(wrap.clientWidth, wrap.clientHeight);
+    c.parent('canvas-wrap');
+    for (let i = 0; i < PARTS; i++) parts.push(new Particle(i < PARTS/2 ? 'a' : 'b'));
+  };
+
+  p.windowResized = function() {
+    const wrap = document.getElementById('canvas-wrap');
+    p.resizeCanvas(wrap.clientWidth, wrap.clientHeight);
+    parts.forEach(pt => pt.reset());
+  };
+
+  p.draw = function() {
+    p.background(8, 12, 20, 30);
+    const eA = state.a.emotion, eB = state.b.emotion;
+    const iA = state.a.intensity, iB = state.b.intensity;
+    const res = resonanceScore(eA, eB);
+
+    if (eA) drawBlob(eA, p.width*0.25, p.height/2, p.height*0.3, iA);
+    if (eB) drawBlob(eB, p.width*0.75, p.height/2, p.height*0.3, iB);
+    drawFusion(eA, eB, res);
+
+    for (let i = -2; i <= 2; i++) {
+      if (eA) drawWave(eA, 'a', i*22, 0.6-Math.abs(i)*0.1);
+      if (eB) drawWave(eB, 'b', i*22, 0.6-Math.abs(i)*0.1);
+    }
+
+    // 鼠标/触屏坐标（触屏优先）
+    let mx = p.mouseX, my = p.mouseY, mouseDown = p.mouseIsPressed;
+    if (p.touches && p.touches.length > 0) {
+      mx = p.touches[0].x; my = p.touches[0].y; mouseDown = true;
+    }
+    // 光标光晕
+    if (mx > 0 && my > 0 && mx < p.width && my < p.height) {
+      p.noStroke();
+      for (let r = 40; r > 0; r -= 8) {
+        p.fill(255, 255, 255, (1 - r/40) * 8);
+        p.ellipse(mx, my, r*2, r*2);
+      }
+    }
+    parts.forEach((pt, idx) => {
+      const em = idx < PARTS/2 ? eA : eB;
+      const intensity = idx < PARTS/2 ? iA : iB;
+      pt.update(em, intensity, mx, my, mouseDown);
+      pt.draw(em, intensity);
+    });
+
+    const grad = p.drawingContext.createRadialGradient(
+      p.width/2, p.height/2, p.height*0.3,
+      p.width/2, p.height/2, p.width*0.7
+    );
+    grad.addColorStop(0, 'rgba(8,12,20,0)');
+    grad.addColorStop(1, 'rgba(8,12,20,0.55)');
+    p.drawingContext.fillStyle = grad;
+    p.drawingContext.fillRect(0, 0, p.width, p.height);
+  };
+}, document.body);
+
+/* ══════════════════════════════════════════════
+   启动
+══════════════════════════════════════════════ */
+connectWS();
+
+// 定时检查对方在线状态提示
+setInterval(() => {
+  const hintA = document.getElementById('hintA');
+  const hintB = document.getElementById('hintB');
+  if (hintA) hintA.textContent = ws && ws.readyState === 1 ? '空闲' : '等待连接…';
+  if (hintB) hintB.textContent = ws && ws.readyState === 1 ? '空闲' : '等待连接…';
+}, 2000);
+</script>
+</body>
+</html>
